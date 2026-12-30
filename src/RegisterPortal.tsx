@@ -40,8 +40,8 @@ type WindowsVersion = 'win11' | 'win10' | 'win7' | '';
 type WifiStatus = 'yes' | 'no' | '';
 
 const DEMO_BKASH_NUMBER = (import.meta as any).env?.VITE_BKASH_NUMBER || '01700-000000';
-const SUPPORT_PHONE_NUMBER = '8801636790890';
-const SUPPORT_PHONE_DISPLAY = '+880 1636-790890';
+const SUPPORT_PHONE_NUMBER = '8801324998866';
+const SUPPORT_PHONE_DISPLAY = '+880 1324-998866';
 
 export const WhatsAppIcon: React.FC<{ className?: string }> = ({ className = "w-4 h-4" }) => (
   <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -804,7 +804,7 @@ export function RegisterPortal() {
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-[#25D366] hover:bg-[#20bd5a] text-white text-xs font-bold shadow-xs hover:shadow-md hover:scale-[1.02] active:scale-95 transition-all cursor-pointer ring-2 ring-emerald-500/20"
-              title={lang === 'bn' ? 'হোয়াটসঅ্যাপে সরাসরি যোগাযোগ করুন (+880 1636-790890)' : 'Chat on WhatsApp (+880 1636-790890)'}
+              title={lang === 'bn' ? 'হোয়াটসঅ্যাপে সরাসরি যোগাযোগ করুন (+880 1324-998866)' : 'Chat on WhatsApp (+880 1324-998866)'}
             >
               <WhatsAppIcon className="w-4 h-4 fill-current shrink-0 drop-shadow-2xs" />
               <span className="hidden sm:inline font-bold">WhatsApp</span>
@@ -816,7 +816,7 @@ export function RegisterPortal() {
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-[#229ED9] hover:bg-[#1e8ec3] text-white text-xs font-bold shadow-xs hover:shadow-md hover:scale-[1.02] active:scale-95 transition-all cursor-pointer ring-2 ring-sky-500/20"
-              title={lang === 'bn' ? 'টেলিগ্রামে সরাসরি যোগাযোগ করুন (+880 1636-790890)' : 'Chat on Telegram (+880 1636-790890)'}
+              title={lang === 'bn' ? 'টেলিগ্রামে সরাসরি যোগাযোগ করুন (+880 1324-998866)' : 'Chat on Telegram (+880 1324-998866)'}
             >
               <TelegramIcon className="w-4 h-4 fill-current shrink-0 drop-shadow-2xs" />
               <span className="hidden sm:inline font-bold">Telegram</span>
@@ -2050,7 +2050,7 @@ export function RegisterPortal() {
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200/90 hover:bg-[#25D366] hover:text-white hover:border-[#25D366] transition-all font-bold text-xs shadow-2xs group"
-              title={lang === 'bn' ? 'হোয়াটসঅ্যাপ: +880 1636-790890' : 'WhatsApp: +880 1636-790890'}
+              title={lang === 'bn' ? 'হোয়াটসঅ্যাপ: +880 1324-998866' : 'WhatsApp: +880 1324-998866'}
             >
               <WhatsAppIcon className="w-3.5 h-3.5 fill-current text-emerald-600 group-hover:text-white transition" />
               <span>WhatsApp: {SUPPORT_PHONE_DISPLAY}</span>
@@ -2062,7 +2062,7 @@ export function RegisterPortal() {
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-50 text-sky-800 border border-sky-200/90 hover:bg-[#229ED9] hover:text-white hover:border-[#229ED9] transition-all font-bold text-xs shadow-2xs group"
-              title={lang === 'bn' ? 'টেলিগ্রাম: +880 1636-790890' : 'Telegram: +880 1636-790890'}
+              title={lang === 'bn' ? 'টেলিগ্রাম: +880 1324-998866' : 'Telegram: +880 1324-998866'}
             >
               <TelegramIcon className="w-3.5 h-3.5 fill-current text-sky-600 group-hover:text-white transition" />
               <span>Telegram: {SUPPORT_PHONE_DISPLAY}</span>
