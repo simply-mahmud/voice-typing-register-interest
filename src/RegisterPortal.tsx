@@ -792,11 +792,16 @@ export function RegisterPortal() {
 
           {/* Right Action Bar */}
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-            {/* Direct Helpline Badge on larger screens */}
-            <div className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200/90 text-xs font-mono font-bold text-slate-700 shadow-2xs">
+            {/* Direct Helpline Call Button */}
+            <a
+              href={`tel:+${SUPPORT_PHONE_NUMBER}`}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 lg:px-3 lg:py-1.5 rounded-xl bg-slate-50 hover:bg-teal-50 hover:border-teal-300 hover:text-teal-800 active:scale-95 border border-slate-200/90 text-xs font-mono font-bold text-slate-700 shadow-2xs transition-all cursor-pointer"
+              title={lang === 'bn' ? `সরাসরি কল করুন (${SUPPORT_PHONE_DISPLAY})` : `Call now (${SUPPORT_PHONE_DISPLAY})`}
+              aria-label={lang === 'bn' ? `সরাসরি কল করুন (${SUPPORT_PHONE_DISPLAY})` : `Call now (${SUPPORT_PHONE_DISPLAY})`}
+            >
               <Phone className="w-3.5 h-3.5 text-teal-600 shrink-0" />
-              <span>{SUPPORT_PHONE_DISPLAY}</span>
-            </div>
+              <span className="hidden lg:inline">{SUPPORT_PHONE_DISPLAY}</span>
+            </a>
 
             {/* Eyecatching WhatsApp Contact Button */}
             <a
