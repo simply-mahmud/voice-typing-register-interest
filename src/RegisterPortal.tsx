@@ -30,14 +30,98 @@ import {
   Wifi,
   WifiOff,
   Languages,
+  FileText,
+  Gift,
 } from 'lucide-react';
 import { BANGLADESH_DIVISIONS } from './data/bangladeshGeo';
 
 type Language = 'bn' | 'en';
 type PackageId = 'pkg_6m' | 'pkg_12m';
-type PaymentVerificationType = 'trx_id' | 'phone_digits';
+type PaymentVerificationType = 'trx_id' | 'phone_digits' | 'gift_promo';
 type WindowsVersion = 'win11' | 'win10' | 'win7' | '';
+type OfficeVersion = '2007' | '2010' | '2013' | '2016' | '2019' | '2021' | '2024' | '';
 type WifiStatus = 'yes' | 'no' | '';
+
+const OFFICE_VERSIONS: readonly Exclude<OfficeVersion, ''>[] = [
+  '2007',
+  '2010',
+  '2013',
+  '2016',
+  '2019',
+  '2021',
+  '2024',
+];
+
+// SHA-256 digests of authorized lowercase gift promo codes (keeps plain codes out of client bundles)
+const VALID_GIFT_PROMO_HASHES = new Set<string>([
+  '96d2ecde78d2cdee19c383bc0ac8fee24a13a46bf2c2b05fab520e344587667e',
+  '1ad7aea81e8f3dfdc863d0afa999ff7d7ffc23746c6418ed5bdf72f2ed5e3a09',
+  '8e8e05a89f05850ae9db760e18c31e8cbede7ca70de7b92ce3b765613b155c74',
+]);
+
+// Compact synchronous SHA-256 (UTF-8) so URL gift promo detection has zero UI flicker and works on any origin
+function sha256Hex(input: string): string {
+  const bytes = new TextEncoder().encode(input);
+  const bitLen = bytes.length * 8;
+  const paddedLen = Math.ceil((bytes.length + 9) / 64) * 64;
+  const padded = new Uint8Array(paddedLen);
+  padded.set(bytes);
+  padded[bytes.length] = 0x80;
+  const view = new DataView(padded.buffer);
+  view.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false);
+  view.setUint32(paddedLen - 4, bitLen >>> 0, false);
+
+  const K = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+  ];
+  let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a;
+  let h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+  const w = new Uint32Array(64);
+  const rotr = (x: number, n: number) => (x >>> n) | (x << (32 - n));
+
+  for (let offset = 0; offset < paddedLen; offset += 64) {
+    for (let i = 0; i < 16; i++) w[i] = view.getUint32(offset + i * 4, false);
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+    for (let i = 0; i < 64; i++) {
+      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const temp1 = (h + S1 + ch + K[i] + w[i]) >>> 0;
+      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const temp2 = (S0 + maj) >>> 0;
+      h = g; g = f; f = e; e = (d + temp1) >>> 0;
+      d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
+    }
+    h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
+    h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + h) >>> 0;
+  }
+
+  return [h0, h1, h2, h3, h4, h5, h6, h7]
+    .map((n) => n.toString(16).padStart(8, '0'))
+    .join('');
+}
+
+function resolveGiftPromoFromUrl(): string | null {
+  if (typeof window === 'undefined') return null;
+  const raw = new URLSearchParams(window.location.search).get('promo');
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const hash = sha256Hex(trimmed.toLowerCase());
+  return VALID_GIFT_PROMO_HASHES.has(hash) ? trimmed : null;
+}
 
 const DEMO_BKASH_NUMBER = (import.meta as any).env?.VITE_BKASH_NUMBER || '01700-000000';
 const SUPPORT_PHONE_NUMBER = '8801324998866';
@@ -189,6 +273,8 @@ function BrandMorphEyebrow({ lang }: BrandMorphEyebrowProps) {
 
 export function RegisterPortal() {
   const [lang, setLang] = useState<Language>('bn');
+  const [activeGiftPromo] = useState<string | null>(() => resolveGiftPromoFromUrl());
+  const isGiftMode = Boolean(activeGiftPromo);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successData, setSuccessData] = useState<{
@@ -198,7 +284,9 @@ export function RegisterPortal() {
     paymentType: PaymentVerificationType;
     refDetail: string;
     windowsVersionLabel: string;
+    officeVersionLabel: string;
     wifiStatusLabel: string;
+    isGift: boolean;
   } | null>(null);
   const [copiedId, setCopiedId] = useState(false);
   const [copiedBkash, setCopiedBkash] = useState(false);
@@ -215,8 +303,9 @@ export function RegisterPortal() {
   const [selectedUpazila, setSelectedUpazila] = useState('mirpur');
   const [customUpazila, setCustomUpazila] = useState('');
 
-  // Form Fields - Step 3: PC Specifications (Windows & WiFi)
+  // Form Fields - Step 3: PC Specifications (Windows, MS Office & WiFi)
   const [windowsVersion, setWindowsVersion] = useState<WindowsVersion>('win11');
+  const [officeVersion, setOfficeVersion] = useState<OfficeVersion>('');
   const [hasWifi, setHasWifi] = useState<WifiStatus>('yes');
 
   // Form Fields - Step 4: Package
@@ -237,8 +326,8 @@ export function RegisterPortal() {
   useEffect(() => {
     document.title =
       lang === 'bn'
-        ? 'Typomatic — শুধু ভয়েস টাইপিং নয়, লেখালেখির সম্পূর্ণ স্মার্ট সমাধান! | HM Innovations'
-        : 'Typomatic — Not Just Voice Typing, Complete Smart Writing Suite! | HM Innovations';
+        ? 'Typomatic - শুধু ভয়েস টাইপিং নয়, লেখালেখির সম্পূর্ণ স্মার্ট সমাধান! | HM Innovations'
+        : 'Typomatic - Not Just Voice Typing, Complete Smart Writing Suite! | HM Innovations';
     if (typeof document !== 'undefined' && document.documentElement) {
       document.documentElement.lang = lang;
     }
@@ -299,7 +388,7 @@ export function RegisterPortal() {
     title:
       lang === 'bn'
         ? 'শুধু ভয়েস টাইপিং নয়, লেখালেখির সম্পূর্ণ স্মার্ট সমাধান!'
-        : 'Not Just Voice Typing — The Complete Smart Writing Suite!',
+        : 'Not Just Voice Typing, The Complete Smart Writing Suite!',
     subtitle:
       lang === 'bn'
         ? 'কিবোর্ডে টাইপ করার ঝামেলা, বানান সংশোধন কিংবা বিভিন্ন ভাষার ফন্ট নিয়ন্ত্রণ নিয়ে আর চিন্তা নয়। বাংলা, আরবি, ইংরেজি, উর্দু ও ফার্সি ভাষায় লেখালেখির প্রয়োজনীয় সব সুবিধা এবার এক সফটওয়্যারেই।'
@@ -311,7 +400,7 @@ export function RegisterPortal() {
     hookSubtitle:
       lang === 'bn'
         ? 'কম সময়, কম পরিশ্রম এবং এক সফটওয়্যারে বহুভাষিক লেখালেখির স্মার্ট অভিজ্ঞতা।'
-        : 'Less time, less effort, and an intelligent multilingual writing experience — all in one software.',
+        : 'Less time, less effort, and an intelligent multilingual writing experience, all in one software.',
     featuresSectionTitle:
       lang === 'bn' ? 'Typomatic - এর বিশেষ ফিচারসমূহ' : 'Typomatic Key Features',
     formHeader: lang === 'bn' ? 'রেজিস্ট্রেশন ও সাবস্ক্রিপশন ফরম' : 'Registration & Subscription Form',
@@ -481,6 +570,9 @@ export function RegisterPortal() {
       win7Title: 'Windows 7',
       win7Desc: lang === 'bn' ? 'উইন্ডোজ ৭ (বেসিক সাপোর্ট)' : 'Legacy Basic Support',
 
+      officeTitle: lang === 'bn' ? 'আপনি মাইক্রোসফট অফিসের কোন সংস্করণ ব্যবহার করেন?' : 'Which Microsoft Office version do you use?',
+      officeDesc: lang === 'bn' ? 'MS Word ও Excel-এ স্মার্ট প্রুফরিডার ও ফন্ট সাপোর্ট সঠিকভাবে কনফিগার করতে এটি আবশ্যক।' : 'Required to configure MS Word & Excel proofreader and font compatibility.',
+
       wifiTitle: lang === 'bn' ? 'আপনার কম্পিউটারে ওয়াইফাই বা ইন্টারনেট সংযোগ আছে কি?' : 'Does your PC have WiFi or Internet access?',
       wifiDesc: lang === 'bn' ? 'ভয়েস মডেল ডাউনলোড ও লাইসেন্স সেটআপের জন্য এটি জানা প্রয়োজন।' : 'Used for speech model setup & license activation verification.',
       wifiYesTitle: lang === 'bn' ? 'হ্যাঁ, ওয়াইফাই / ব্রডব্যান্ড আছে' : 'Yes, have WiFi / Broadband',
@@ -575,12 +667,20 @@ export function RegisterPortal() {
       return;
     }
 
-    // Windows & WiFi mandatory validation
+    // Windows, MS Office & WiFi mandatory validation
     if (!windowsVersion) {
       setErrorMessage(
         lang === 'bn'
           ? 'অনুগ্রহ করে আপনার পিসির অপারেটিং সিস্টেম (Windows 11, Windows 10 বা Windows 7) নির্বাচন করুন।'
           : 'Please select whether your PC runs Windows 11, Windows 10, or Windows 7.'
+      );
+      return;
+    }
+    if (!officeVersion) {
+      setErrorMessage(
+        lang === 'bn'
+          ? 'অনুগ্রহ করে আপনার মাইক্রোসফট অফিসের সংস্করণ (2007 থেকে 2024) নির্বাচন করুন।'
+          : 'Please select your Microsoft Office version (2007 to 2024).'
       );
       return;
     }
@@ -593,32 +693,34 @@ export function RegisterPortal() {
       return;
     }
 
-    // Payment validation
-    if (paymentVerificationType === 'trx_id') {
-      if (!transactionId.trim() || transactionId.trim().length < 4) {
-        setErrorMessage(
-          lang === 'bn'
-            ? 'অনুগ্রহ করে আপনার বিকাশ ট্রানজেকশন আইডি (TrxID) সঠিকভাবে লিখুন অথবা ট্রানজেকশন আইডি না থাকলে দ্বিতীয় অপশনটি নির্বাচন করুন।'
-            : 'Please enter a valid bKash Transaction ID (TrxID) or switch to the second option.'
-        );
-        return;
-      }
-    } else {
-      if (!senderLastDigits.trim() || senderLastDigits.trim().length !== 3 || !/^\d{3}$/.test(senderLastDigits.trim())) {
-        setErrorMessage(
-          lang === 'bn'
-            ? 'অনুগ্রহ করে আপনার বিকাশ নম্বরের শেষের সঠিক ৩টি ডিজিট লিখুন (যেমন: 789)।'
-            : 'Please enter the exact last 3 numeric digits of your bKash payment phone number.'
-        );
-        return;
-      }
-      if (!paymentAmount.trim() || isNaN(Number(paymentAmount.trim())) || Number(paymentAmount.trim()) <= 0) {
-        setErrorMessage(
-          lang === 'bn'
-            ? 'অনুগ্রহ করে প্রেরিত টাকার পরিমাণ সঠিকভাবে উল্লেখ করুন।'
-            : 'Please enter a valid payment amount.'
-        );
-        return;
+    // Payment validation (skipped when authorized gift promo link is active)
+    if (!isGiftMode) {
+      if (paymentVerificationType === 'trx_id') {
+        if (!transactionId.trim() || transactionId.trim().length < 4) {
+          setErrorMessage(
+            lang === 'bn'
+              ? 'অনুগ্রহ করে আপনার বিকাশ ট্রানজেকশন আইডি (TrxID) সঠিকভাবে লিখুন অথবা ট্রানজেকশন আইডি না থাকলে দ্বিতীয় অপশনটি নির্বাচন করুন।'
+              : 'Please enter a valid bKash Transaction ID (TrxID) or switch to the second option.'
+          );
+          return;
+        }
+      } else {
+        if (!senderLastDigits.trim() || senderLastDigits.trim().length !== 3 || !/^\d{3}$/.test(senderLastDigits.trim())) {
+          setErrorMessage(
+            lang === 'bn'
+              ? 'অনুগ্রহ করে আপনার বিকাশ নম্বরের শেষের সঠিক ৩টি ডিজিট লিখুন (যেমন: 789)।'
+              : 'Please enter the exact last 3 numeric digits of your bKash payment phone number.'
+          );
+          return;
+        }
+        if (!paymentAmount.trim() || isNaN(Number(paymentAmount.trim())) || Number(paymentAmount.trim()) <= 0) {
+          setErrorMessage(
+            lang === 'bn'
+              ? 'অনুগ্রহ করে প্রেরিত টাকার পরিমাণ সঠিকভাবে উল্লেখ করুন।'
+              : 'Please enter a valid payment amount.'
+          );
+          return;
+        }
       }
     }
 
@@ -645,10 +747,13 @@ export function RegisterPortal() {
       const formattedLocation = `${upazilaName}, ${districtName}, ${divisionName}`;
 
       // Build payment summary
-      const packageLabel =
-        selectedPackage === 'pkg_12m'
-          ? '১২ মাসের প্যাকেজ (৪০০০ টাকা)'
-          : '৬ মাসের প্যাকেজ (২২৫০ টাকা)';
+      const packageLabel = isGiftMode
+        ? selectedPackage === 'pkg_12m'
+          ? '১২ মাসের প্যাকেজ (গিফট, ফ্রি / ০ টাকা)'
+          : '৬ মাসের প্যাকেজ (গিফট, ফ্রি / ০ টাকা)'
+        : selectedPackage === 'pkg_12m'
+        ? '১২ মাসের প্যাকেজ (৪০০০ টাকা)'
+        : '৬ মাসের প্যাকেজ (২২৫০ টাকা)';
 
       const windowsLabel =
         windowsVersion === 'win11'
@@ -657,20 +762,25 @@ export function RegisterPortal() {
           ? 'Windows 10 (Recommended)'
           : 'Windows 7';
 
+      const officeLabel = `Microsoft Office ${officeVersion}`;
       const wifiLabel = hasWifi === 'yes' ? 'হ্যাঁ, ওয়াইফাই আছে' : 'না, ওয়াইফাই নেই';
 
-      const paymentDetailText =
-        paymentVerificationType === 'trx_id'
-          ? `পদ্ধতি: TrxID | ট্রানজেকশন আইডি: ${transactionId.trim()}`
-          : `পদ্ধতি: নম্বরের শেষ ৩ ডিজিট | শেষ ৩ ডিজিট: ${senderLastDigits.trim()} | পরিমাণ: ${paymentAmount.trim()} টাকা`;
+      const paymentDetailText = isGiftMode
+        ? `পদ্ধতি: গিফট প্রমো কোড | ব্যবহৃত কোড: ${activeGiftPromo} | পরিমাণ: ০ টাকা (১০০% ফ্রি)`
+        : paymentVerificationType === 'trx_id'
+        ? `পদ্ধতি: TrxID | ট্রানজেকশন আইডি: ${transactionId.trim()}`
+        : `পদ্ধতি: নম্বরের শেষ ৩ ডিজিট | শেষ ৩ ডিজিট: ${senderLastDigits.trim()} | পরিমাণ: ${paymentAmount.trim()} টাকা`;
 
       // Composite message stored cleanly in Appwrite
       const compositeMessageLines = [
-        `[প্যাকেজ ও বিকাশ পেমেন্ট তথ্য]`,
+        isGiftMode ? `[প্যাকেজ ও গিফট প্রমো তথ্য]` : `[প্যাকেজ ও বিকাশ পেমেন্ট তথ্য]`,
         `প্যাকেজ: ${packageLabel}`,
-        `পেমেন্ট মাধ্যম: বিকাশ Send Money (ব্যক্তিগত)`,
+        isGiftMode
+          ? `পেমেন্ট মাধ্যম: গিফট / প্রমো কোড (১০০% ফ্রি)`
+          : `পেমেন্ট মাধ্যম: বিকাশ Send Money (ব্যক্তিগত)`,
         paymentDetailText,
         `অপারেটিং সিস্টেম: ${windowsLabel}`,
+        `মাইক্রোসফট অফিস: ${officeLabel}`,
         `ওয়াইফাই সংযোগ: ${wifiLabel}`,
         `ঠিকানা: ${formattedLocation}`,
         company.trim() ? `প্রতিষ্ঠান / পেশা: ${company.trim()}` : null,
@@ -709,10 +819,16 @@ export function RegisterPortal() {
         requestId: data.requestId || `REQ-${Date.now()}`,
         message: data.message || '',
         packageId: selectedPackage,
-        paymentType: paymentVerificationType,
-        refDetail: paymentVerificationType === 'trx_id' ? transactionId.trim() : `${senderLastDigits.trim()} (${paymentAmount.trim()} TK)`,
+        paymentType: isGiftMode ? 'gift_promo' : paymentVerificationType,
+        refDetail: isGiftMode
+          ? `${activeGiftPromo} (${lang === 'bn' ? '১০০% ফ্রি গিফট' : '100% Free Gift'})`
+          : paymentVerificationType === 'trx_id'
+          ? transactionId.trim()
+          : `${senderLastDigits.trim()} (${paymentAmount.trim()} TK)`,
         windowsVersionLabel: windowsLabel,
+        officeVersionLabel: officeLabel,
         wifiStatusLabel: wifiLabel,
+        isGift: isGiftMode,
       });
     } catch (err: any) {
       console.error('Registration submission error:', err);
@@ -741,6 +857,7 @@ export function RegisterPortal() {
     setSelectedUpazila('mirpur');
     setCustomUpazila('');
     setWindowsVersion('win11');
+    setOfficeVersion('');
     setHasWifi('yes');
     setSelectedPackage('pkg_12m');
     setPaymentVerificationType('trx_id');
@@ -991,7 +1108,15 @@ export function RegisterPortal() {
                   <CheckCircle2 className="w-7 h-7 sm:w-8 sm:h-8" />
                 </div>
                 <h2 className="text-xl sm:text-2xl lg:text-3xl font-black text-slate-950 mb-2">
-                  {lang === 'bn' ? (
+                  {successData.isGift ? (
+                    lang === 'bn' ? (
+                      <>
+                        আপনার ফ্রি গিফট আবেদন সফলভাবে গৃহীত হয়েছে<span className="title-punct-excl">!</span>
+                      </>
+                    ) : (
+                      'Your Free Gift Registration Has Been Received!'
+                    )
+                  ) : lang === 'bn' ? (
                     <>
                       আপনার আবেদন ও পেমেন্ট তথ্য সফলভাবে গৃহীত হয়েছে<span className="title-punct-excl">!</span>
                     </>
@@ -1000,12 +1125,22 @@ export function RegisterPortal() {
                   )}
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-lg mx-auto">
-                  {t.success.subtitle}
+                  {successData.isGift
+                    ? lang === 'bn'
+                      ? 'টাইপোম্যাটিক গিফট অ্যাক্সেসে স্বাগতম! আপনার তথ্য ও গিফট প্রমো কোড সফলভাবে তালিকাভুক্ত হয়েছে।'
+                      : 'Welcome to Typomatic Gift Access! Your details and gift promo code have been logged for activation.'
+                    : t.success.subtitle}
                 </p>
 
                 <div className="mt-4 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold">
                   <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-                  <span>{t.success.status}</span>
+                  <span>
+                    {successData.isGift
+                      ? lang === 'bn'
+                        ? 'স্ট্যাটাস: গিফট লাইসেন্স প্রোভিশনিংয়ের জন্য অপেক্ষমাণ (PENDING)'
+                        : 'Status: Pending Gift License Provisioning (PENDING)'
+                      : t.success.status}
+                  </span>
                 </div>
               </div>
 
@@ -1016,9 +1151,21 @@ export function RegisterPortal() {
                     {t.success.packageChosen}
                   </div>
                   <div className="text-xs sm:text-sm font-black text-teal-950">
-                    {successData.packageId === 'pkg_12m'
-                      ? (lang === 'bn' ? '১২ মাসের প্যাকেজ (৪০০০ টাকা)' : '12 Months Package (4,000 BDT)')
-                      : (lang === 'bn' ? '৬ মাসের প্যাকেজ (২২৫০ টাকা)' : '6 Months Package (2,250 BDT)')}
+                    {successData.isGift
+                      ? successData.packageId === 'pkg_12m'
+                        ? lang === 'bn'
+                          ? '১২ মাসের প্যাকেজ (০ টাকা • ফ্রি গিফট)'
+                          : '12 Months Package (0 BDT • Free Gift)'
+                        : lang === 'bn'
+                        ? '৬ মাসের প্যাকেজ (০ টাকা • ফ্রি গিফট)'
+                        : '6 Months Package (0 BDT • Free Gift)'
+                      : successData.packageId === 'pkg_12m'
+                      ? lang === 'bn'
+                        ? '১২ মাসের প্যাকেজ (৪০০০ টাকা)'
+                        : '12 Months Package (4,000 BDT)'
+                      : lang === 'bn'
+                      ? '৬ মাসের প্যাকেজ (২২৫০ টাকা)'
+                      : '6 Months Package (2,250 BDT)'}
                   </div>
                 </div>
 
@@ -1027,15 +1174,33 @@ export function RegisterPortal() {
                     {t.success.pcSpecsLabel}
                   </div>
                   <div className="text-xs sm:text-sm font-bold text-slate-900">
-                    {successData.windowsVersionLabel} &bull; {successData.wifiStatusLabel}
+                    {successData.windowsVersionLabel} &bull; {successData.officeVersionLabel} &bull; {successData.wifiStatusLabel}
                   </div>
                 </div>
 
-                <div className="rounded-2xl bg-rose-50/70 border border-rose-200/90 p-4">
-                  <div className="text-[10px] font-bold text-rose-800 uppercase tracking-wider mb-1">
-                    {t.success.paymentDetailsLabel}
+                <div
+                  className={`rounded-2xl p-4 border ${
+                    successData.isGift
+                      ? 'bg-emerald-50/80 border-emerald-200/90'
+                      : 'bg-rose-50/70 border-rose-200/90'
+                  }`}
+                >
+                  <div
+                    className={`text-[10px] font-bold uppercase tracking-wider mb-1 ${
+                      successData.isGift ? 'text-emerald-800' : 'text-rose-800'
+                    }`}
+                  >
+                    {successData.isGift
+                      ? lang === 'bn'
+                        ? 'গিফট প্রমো কোড:'
+                        : 'Gift Promo Code:'
+                      : t.success.paymentDetailsLabel}
                   </div>
-                  <div className="text-xs sm:text-sm font-mono font-bold text-rose-950 truncate">
+                  <div
+                    className={`text-xs sm:text-sm font-mono font-bold truncate ${
+                      successData.isGift ? 'text-emerald-950' : 'text-rose-950'
+                    }`}
+                  >
                     {successData.refDetail}
                   </div>
                 </div>
@@ -1077,8 +1242,20 @@ export function RegisterPortal() {
                     {lang === 'bn' ? '১' : '1'}
                   </div>
                   <div>
-                    <h3 className="text-xs sm:text-sm font-bold text-slate-900">{t.success.step1Title}</h3>
-                    <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5 leading-relaxed">{t.success.step1Desc}</p>
+                    <h3 className="text-xs sm:text-sm font-bold text-slate-900">
+                      {successData.isGift
+                        ? lang === 'bn'
+                          ? '১. গিফট প্রমো কোড ও তথ্য যাচাই'
+                          : '1. Gift Promo Code & Info Verification'
+                        : t.success.step1Title}
+                    </h3>
+                    <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5 leading-relaxed">
+                      {successData.isGift
+                        ? lang === 'bn'
+                          ? 'আমাদের অ্যাডমিন টিম আপনার গিফট কোড ও তথ্য মিলিয়ে ফ্রি লাইসেন্স প্রস্তুত করবে।'
+                          : 'Our admin team verifies your gift promo code and prepares your complimentary license.'
+                        : t.success.step1Desc}
+                    </p>
                   </div>
                 </div>
 
@@ -1122,14 +1299,32 @@ export function RegisterPortal() {
                   <h2 className="text-lg sm:text-2xl font-black text-slate-950">
                     {t.formHeader}
                   </h2>
-                  <span className="text-[11px] font-bold text-teal-700 bg-teal-50 px-2.5 py-1 rounded-lg border border-teal-200/80">
-                    {lang === 'bn' ? 'সরাসরি প্রোভিশনিং' : 'Direct Provisioning'}
-                  </span>
+                  {isGiftMode ? (
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-black text-emerald-800 bg-emerald-50 px-3 py-1 rounded-lg border border-emerald-300 shadow-2xs">
+                      <Gift className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>{lang === 'bn' ? 'গিফট অ্যাক্সেস • ১০০% ফ্রি' : 'Gift Access • 100% Free'}</span>
+                    </span>
+                  ) : (
+                    <span className="text-[11px] font-bold text-teal-700 bg-teal-50 px-2.5 py-1 rounded-lg border border-teal-200/80">
+                      {lang === 'bn' ? 'সরাসরি প্রোভিশনিং' : 'Direct Provisioning'}
+                    </span>
+                  )}
                 </div>
-                <div className="p-3.5 rounded-xl bg-teal-50/80 border border-teal-200/90 text-teal-950 text-xs leading-relaxed flex items-start gap-2.5">
-                  <AlertCircle className="w-4 h-4 text-teal-700 shrink-0 mt-0.5" />
-                  <span>{t.formNote}</span>
-                </div>
+                {isGiftMode ? (
+                  <div className="p-3.5 rounded-xl bg-gradient-to-r from-emerald-50 via-teal-50/90 to-emerald-50 border border-emerald-300/90 text-emerald-950 text-xs leading-relaxed flex items-start gap-2.5 shadow-2xs">
+                    <Gift className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                    <span>
+                      {lang === 'bn'
+                        ? 'বিশেষ গিফট অ্যাক্সেস অ্যাক্টিভ হয়েছে! আপনার জন্য টাইপোম্যাটিক সাবস্ক্রিপশন সম্পূর্ণ বিনামূল্যে (১০০% ফ্রি)। নিচের তথ্যগুলো পূরণ করে জমা দিন, কোনো পেমেন্ট প্রয়োজন নেই।'
+                        : 'Special Gift Access Activated! Your Typomatic subscription is 100% FREE. Simply complete your details below, no payment is required.'}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="p-3.5 rounded-xl bg-teal-50/80 border border-teal-200/90 text-teal-950 text-xs leading-relaxed flex items-start gap-2.5">
+                    <AlertCircle className="w-4 h-4 text-teal-700 shrink-0 mt-0.5" />
+                    <span>{t.formNote}</span>
+                  </div>
+                )}
               </div>
 
               {errorMessage && (
@@ -1349,7 +1544,7 @@ export function RegisterPortal() {
                         {t.step3Title}
                       </h3>
                       <p className="text-[11px] text-slate-500">
-                        {lang === 'bn' ? 'সফটওয়্যার উপযুক্তভাবে প্রস্তুত করতে নিচের দুটি তথ্য নির্বাচন আবশ্যক (Must)' : 'Both questions below are mandatory for proper configuration'}
+                        {lang === 'bn' ? 'সফটওয়্যার উপযুক্তভাবে প্রস্তুত করতে নিচের তিনটি তথ্য নির্বাচন আবশ্যক (Must)' : 'All three questions below are mandatory for proper configuration'}
                       </p>
                     </div>
                   </div>
@@ -1473,7 +1668,57 @@ export function RegisterPortal() {
                       </div>
                     </div>
 
-                    {/* 2. WiFi Availability Question */}
+                    {/* 2. Microsoft Office Version Question (2007 - 2024) */}
+                    <div>
+                      <div className="mb-2">
+                        <label className="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                          <FileText className="w-4 h-4 text-teal-700" />
+                          <span>{t.fields.officeTitle}</span>
+                          <span className="text-rose-500 font-bold">*</span>
+                        </label>
+                        <p className="text-[10px] sm:text-[11px] text-slate-500">
+                          {t.fields.officeDesc}
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        {OFFICE_VERSIONS.map((ver) => {
+                          const isSelected = officeVersion === ver;
+                          return (
+                            <button
+                              key={ver}
+                              type="button"
+                              onClick={() => setOfficeVersion(ver)}
+                              className={`flex items-center justify-between px-3.5 py-3 rounded-2xl border-2 text-left transition cursor-pointer ${
+                                isSelected
+                                  ? 'border-teal-600 bg-white ring-4 ring-teal-500/10 shadow-sm'
+                                  : 'border-slate-200 bg-white/70 hover:bg-white text-slate-700'
+                              }`}
+                            >
+                              <div>
+                                <p className="text-[10px] font-semibold text-slate-500 leading-none mb-1">
+                                  Office
+                                </p>
+                                <p className="text-sm font-black text-slate-950 leading-none">
+                                  {ver}
+                                </p>
+                              </div>
+                              <div
+                                className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition ${
+                                  isSelected
+                                    ? 'border-teal-600 bg-teal-600 text-white'
+                                    : 'border-slate-300 bg-white'
+                                }`}
+                              >
+                                {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* 3. WiFi Availability Question */}
                     <div>
                       <div className="mb-2">
                         <label className="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
@@ -1609,9 +1854,23 @@ export function RegisterPortal() {
                           </div>
                         </div>
 
-                        <div className="text-2xl sm:text-3xl font-black text-slate-950 mb-1">
-                          {t.packages.pkg_6m.priceDisplay}
-                        </div>
+                        {isGiftMode ? (
+                          <div className="flex items-baseline flex-wrap gap-2 mb-1">
+                            <span className="text-2xl sm:text-3xl font-black text-emerald-700">
+                              {lang === 'bn' ? '০ টাকা' : '0 BDT'}
+                            </span>
+                            <span className="text-xs sm:text-sm text-slate-400 line-through font-semibold">
+                              {t.packages.pkg_6m.priceDisplay}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-black">
+                              {lang === 'bn' ? 'ফ্রি গিফট' : 'FREE GIFT'}
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="text-2xl sm:text-3xl font-black text-slate-950 mb-1">
+                            {t.packages.pkg_6m.priceDisplay}
+                          </div>
+                        )}
                         <p className="text-xs font-bold text-teal-800 mb-3">
                           {t.packages.pkg_6m.title}
                         </p>
@@ -1658,16 +1917,30 @@ export function RegisterPortal() {
                           </div>
                         </div>
 
-                        <div className="flex items-baseline gap-2 mb-1">
-                          <span className="text-2xl sm:text-3xl font-black text-slate-950">
-                            {t.packages.pkg_12m.priceDisplay}
-                          </span>
-                          {t.packages.pkg_12m.originalPrice && (
-                            <span className="text-xs sm:text-sm text-slate-400 line-through font-semibold">
-                              {t.packages.pkg_12m.originalPrice}
+                        {isGiftMode ? (
+                          <div className="flex items-baseline flex-wrap gap-2 mb-1">
+                            <span className="text-2xl sm:text-3xl font-black text-emerald-700">
+                              {lang === 'bn' ? '০ টাকা' : '0 BDT'}
                             </span>
-                          )}
-                        </div>
+                            <span className="text-xs sm:text-sm text-slate-400 line-through font-semibold">
+                              {t.packages.pkg_12m.priceDisplay}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-black">
+                              {lang === 'bn' ? 'ফ্রি গিফট' : 'FREE GIFT'}
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="flex items-baseline gap-2 mb-1">
+                            <span className="text-2xl sm:text-3xl font-black text-slate-950">
+                              {t.packages.pkg_12m.priceDisplay}
+                            </span>
+                            {t.packages.pkg_12m.originalPrice && (
+                              <span className="text-xs sm:text-sm text-slate-400 line-through font-semibold">
+                                {t.packages.pkg_12m.originalPrice}
+                              </span>
+                            )}
+                          </div>
+                        )}
                         <p className="text-xs font-bold text-teal-800 mb-3">
                           {t.packages.pkg_12m.title}
                         </p>
@@ -1685,17 +1958,109 @@ export function RegisterPortal() {
                   </div>
                 </div>
 
-                {/* ---------------- STEP 5: BKASH PAYMENT & VERIFICATION ---------------- */}
+                {/* ---------------- STEP 5: BKASH PAYMENT OR GIFT PROMO VERIFICATION ---------------- */}
                 <div className="rounded-2xl border border-slate-200/90 p-4 sm:p-5 bg-slate-50/40">
                   <div className="flex items-center gap-2 mb-3.5 sm:mb-4 pb-2 border-b border-slate-200">
                     <div className="w-6 h-6 rounded-lg bg-teal-700 text-white font-bold text-xs flex items-center justify-center shrink-0">
                       {lang === 'bn' ? '৫' : '5'}
                     </div>
                     <h3 className="text-sm sm:text-base font-bold text-slate-900">
-                      {t.step5Title}
+                      {isGiftMode
+                        ? lang === 'bn'
+                          ? '৫. গিফট অ্যাক্সেস ও তথ্য নিশ্চিতকরণ'
+                          : '5. Gift Access & Confirmation'
+                        : t.step5Title}
                     </h3>
                   </div>
 
+                  {isGiftMode ? (
+                    /* Authorized Gift Promo Card (100% Free, hides bKash completely) */
+                    <div className="rounded-2xl border-2 border-emerald-300 bg-gradient-to-br from-emerald-50/90 via-white to-teal-50/80 p-4 sm:p-5 mb-5 shadow-xs">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3 pb-3 border-b border-emerald-200/80">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                            <Gift className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <h4 className="text-xs sm:text-sm font-black text-emerald-950">
+                              {lang === 'bn' ? 'বিশেষ গিফট প্রমো কোড অ্যাক্টিভ হয়েছে!' : 'Special Gift Promo Code Activated!'}
+                            </h4>
+                            <p className="text-[11px] text-emerald-700 font-semibold">
+                              {lang === 'bn'
+                                ? 'সম্পূর্ণ বিনামূল্যে (১০০% ফ্রি) • কোনো পেমেন্টের প্রয়োজন নেই'
+                                : '100% Complimentary Access • No Payment Required'}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 self-start sm:self-auto">
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-emerald-300 text-emerald-800 font-mono text-xs sm:text-sm font-black shadow-2xs">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                            <span>{activeGiftPromo}</span>
+                          </span>
+                          <span className="px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-black shadow-2xs">
+                            {lang === 'bn' ? '০ টাকা' : 'FREE'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="space-y-2 text-xs text-emerald-950">
+                        <div className="flex items-start gap-2">
+                          <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                          <span>
+                            {lang === 'bn'
+                              ? 'আপনার নির্বাচিত প্যাকেজটির মূল্য ১০০% মওকুফ করা হয়েছে (প্রদেয়: ০ টাকা)।'
+                              : 'Your selected package fee is 100% waived (Total Payable: 0 BDT).'}
+                          </span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                          <span>
+                            {lang === 'bn'
+                              ? 'কোনো বিকাশ পেমেন্ট বা ট্রানজেকশন আইডি লাগবে না। সরাসরি নিচের বাটনে ক্লিক করে আবেদন জমা দিন।'
+                              : 'No bKash payment or Transaction ID needed. Simply submit your registration below.'}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Direct WhatsApp & Telegram Helpline Ribbon */}
+                      <div className="mt-4 pt-3.5 border-t border-emerald-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/80 -mx-4 sm:-mx-5 -mb-4 sm:-mb-5 p-3.5 sm:px-5 rounded-b-2xl">
+                        <div className="flex items-center gap-2 text-emerald-950 text-xs">
+                          <WhatsAppIcon className="w-4 h-4 text-emerald-600 shrink-0" />
+                          <span className="font-semibold">
+                            {lang === 'bn'
+                              ? 'সেটআপ বা লাইসেন্স সংক্রান্ত কোনো প্রশ্ন থাকলে সরাসরি যোগাযোগ করুন:'
+                              : 'Have questions about setup or license delivery? Contact us directly:'}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <a
+                            href={getWhatsAppSupportLink()}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#25D366] hover:bg-[#20bd5a] text-white text-xs font-bold transition shadow-xs hover:shadow-md active:scale-95 cursor-pointer ring-1 ring-emerald-500/20"
+                            title="WhatsApp Helpline"
+                          >
+                            <WhatsAppIcon className="w-3.5 h-3.5 fill-current" />
+                            <span>WhatsApp</span>
+                            <ExternalLink className="w-3 h-3 opacity-80" />
+                          </a>
+                          <a
+                            href={getTelegramSupportLink()}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#229ED9] hover:bg-[#1e8ec3] text-white text-xs font-bold transition shadow-xs hover:shadow-md active:scale-95 cursor-pointer ring-1 ring-sky-500/20"
+                            title="Telegram Helpline"
+                          >
+                            <TelegramIcon className="w-3.5 h-3.5 fill-current" />
+                            <span>Telegram</span>
+                            <ExternalLink className="w-3 h-3 opacity-80" />
+                          </a>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
                   {/* Demo bKash Send Money Instruction Box */}
                   <div className="rounded-2xl border-2 border-rose-200 bg-gradient-to-br from-rose-50/90 via-white to-pink-50/80 p-4 sm:p-5 mb-5 shadow-xs">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3 pb-3 border-b border-rose-200/80">
@@ -1944,6 +2309,8 @@ export function RegisterPortal() {
                       </div>
                     )}
                   </div>
+                    </>
+                  )}
 
                   {/* Optional User Message */}
                   <div>
@@ -1973,7 +2340,11 @@ export function RegisterPortal() {
                       className="mt-0.5 h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500 cursor-pointer shrink-0"
                     />
                     <span className="text-xs text-slate-600 leading-relaxed font-medium">
-                      {t.fields.consent}
+                      {isGiftMode
+                        ? lang === 'bn'
+                          ? 'আমি নিশ্চিত করছি যে প্রদত্ত সকল তথ্য সঠিক এবং টাইপোম্যাটিক টিমকে আমার সাথে যোগাযোগ ও গিফট লাইসেন্স হস্তান্তরের সম্মতি দিচ্ছি।'
+                          : 'I confirm that the provided information is accurate and agree to be contacted for gift license delivery.'
+                        : t.fields.consent}
                     </span>
                   </label>
                 </div>
@@ -1992,7 +2363,14 @@ export function RegisterPortal() {
                       </>
                     ) : (
                       <>
-                        <span>{t.fields.submit}</span>
+                        {isGiftMode && <Gift className="w-4 h-4" />}
+                        <span>
+                          {isGiftMode
+                            ? lang === 'bn'
+                              ? 'ফ্রি গিফট রেজিস্ট্রেশন জমা দিন'
+                              : 'Submit Free Gift Registration'
+                            : t.fields.submit}
+                        </span>
                         <ArrowRight className="w-4 h-4" />
                       </>
                     )}
