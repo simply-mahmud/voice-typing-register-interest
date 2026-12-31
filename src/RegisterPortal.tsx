@@ -909,6 +909,26 @@ export function RegisterPortal() {
 
           {/* Right Action Bar */}
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            {/* Quick Jump to Registration Form Button */}
+            <button
+              type="button"
+              onClick={() => {
+                document.getElementById('registration-form')?.scrollIntoView({
+                  behavior: 'smooth',
+                  block: 'start',
+                });
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-gradient-to-r from-teal-700 to-emerald-700 hover:from-teal-800 hover:to-emerald-800 text-white text-xs font-bold shadow-xs hover:shadow-md hover:scale-[1.02] active:scale-95 transition-all cursor-pointer ring-2 ring-teal-600/20"
+              title={lang === 'bn' ? 'রেজিস্ট্রেশন ফরমে যান' : 'Jump to Registration Form'}
+            >
+              {isGiftMode ? (
+                <Gift className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>{lang === 'bn' ? 'রেজিস্ট্রেশন' : 'Register'}</span>
+            </button>
+
             {/* Direct Helpline Call Button */}
             <a
               href={`tel:+${SUPPORT_PHONE_NUMBER}`}
@@ -1099,7 +1119,7 @@ export function RegisterPortal() {
         </div>
 
         {/* Application Form or Success Container */}
-        <div className="max-w-3xl mx-auto w-full">
+        <div id="registration-form" className="max-w-3xl mx-auto w-full scroll-mt-24">
           {successData ? (
             /* Success Confirmation State */
             <div className="portal-card rounded-3xl p-6 sm:p-10 border border-emerald-200 bg-white shadow-xl shadow-emerald-500/5 animate-fade-in">
